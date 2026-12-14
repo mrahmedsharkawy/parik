@@ -1,12 +1,71 @@
 (function(){
   if (!window.trustedTypes || window.trustedTypes.defaultPolicy) return;
+
+  function makeCspSafeHtml(value) {
+    return String(value).replace(/\s(onclick|onerror)=(['"])([\s\S]*?)\2/gi, function (match, attribute, quote, handler) {
+      var compact = handler.replace(/\s+/g, ' ').trim();
+
+      if (attribute.toLowerCase() === 'onclick' && compact === 'window._clearSearch&&window._clearSearch()') {
+        return ' data-x2-action="clear-search"';
+      }
+      if (attribute.toLowerCase() === 'onclick' && compact.indexOf('window.x2Auth.logout') !== -1) {
+        return ' data-x2-action="logout"';
+      }
+      if (attribute.toLowerCase() === 'onerror' && compact.indexOf("this.src='assets/logo.png'") !== -1) {
+        return ' data-x2-fallback-src="/assets/logo.png"';
+      }
+      if (attribute.toLowerCase() === 'onerror' && compact.indexOf('this.style.display') !== -1) {
+        return ' data-x2-hide-on-error="1"';
+      }
+
+      // Unknown inline event handlers are removed instead of weakening script-src-attr.
+      return '';
+    });
+  }
+
   try {
     window.trustedTypes.createPolicy('default', {
-      createHTML: function(value) { return String(value); },
+      createHTML: makeCspSafeHtml,
       createScript: function(value) { return String(value); },
       createScriptURL: function(value) { return String(value); }
     });
   } catch (e) {}
+})();
+
+(function () {
+  document.addEventListener('click', function (event) {
+    var target = event.target && event.target.closest ? event.target.closest('[data-x2-action]') : null;
+    if (!target) return;
+
+    var action = target.getAttribute('data-x2-action');
+    if (action === 'clear-search') {
+      event.preventDefault();
+      if (window._clearSearch) window._clearSearch();
+      return;
+    }
+
+    if (action === 'logout') {
+      event.preventDefault();
+      if (window.x2Auth && window.x2Auth.logout) {
+        window.x2Auth.logout();
+      } else {
+        localStorage.removeItem('x2_logged');
+        localStorage.removeItem('x2_profile');
+        window.location.href = 'login.html?logout=1';
+      }
+    }
+  });
+
+  document.addEventListener('error', function (event) {
+    var target = event.target;
+    if (!target || !target.getAttribute) return;
+    var fallback = target.getAttribute('data-x2-fallback-src');
+    if (fallback && target.getAttribute('src') !== fallback) {
+      target.setAttribute('src', fallback);
+      return;
+    }
+    if (target.hasAttribute('data-x2-hide-on-error')) target.style.display = 'none';
+  }, true);
 })();
 
 (function () {
