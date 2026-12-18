@@ -1437,6 +1437,12 @@ const GATE_USER   = 'admin';     // اسم المستخدم الافتراضي
 /* ================= أدوات ================= */
 const $ = id => document.getElementById(id);
 const isVideo = s => /\.(mp4|webm|ogg|ogv|mov|m4v)(\?|#|$)/i.test(String(s||'')) || String(s||'').startsWith('data:video');
+// Product cards can only render still images. Keep videos in the gallery, but
+// never save one as the product's primary/card image.
+function getPrimaryProductImage(mediaUrls){
+  const urls = Array.isArray(mediaUrls) ? mediaUrls : [];
+  return urls.find(function(src){ return src && !isVideo(src); }) || '';
+}
 function toast(msg){ const t=$('toast'); if(!t) return; t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2200); }
 function getT(v){ if(!v) return ''; if(typeof v==='object') return v.ar||v.en||''; return String(v); }
 function getLangVal(v, lang){ if(!v) return ''; if(typeof v==='object') return v[lang]||''; return lang==='ar' ? String(v) : ''; }
@@ -1989,7 +1995,7 @@ async function sendDiscountProductPush(product){
     title: 'عرض جديد في بريق',
     body: `${name} عليه خصم ${pct}% لفترة محدودة`,
     url: `/product?id=${encodeURIComponent(product.supabaseId || product.id)}`,
-    image: imgs.find(s => s && !String(s).startsWith('data:')) || undefined,
+    image: getPrimaryProductImage(imgs.filter(s => s && !String(s).startsWith('data:'))) || undefined,
     type: 'discount_product',
     iconText: '🔥',
     emoji: '🔥'
@@ -2088,7 +2094,7 @@ async function saveProduct(){
       description_ar: sbProd.desc.ar,
       description_en: sbProd.desc.en,
       price: sbProd.price, old_price: sbProd.oldPrice,
-      stock: sbProd.stock, image: publicImgs[0]||'', gallery: publicImgs,
+      stock: sbProd.stock, image: getPrimaryProductImage(publicImgs), gallery: publicImgs,
       categories: cats,
       rating: sbProd.rating, timer_end: sbProd.timerEnd,
       active: true
@@ -3633,7 +3639,7 @@ async function pushAllProductsToSupabase() {
         await window.Supabase.Products.update(targetId, {
           name_ar:nameAr, name_en:nameEn, description_ar:descAr, description_en:descEn,
           price:parseFloat(p.price)||0, old_price:parseFloat(p.oldPrice)||0,
-          stock:parseInt(p.stock)||0, image:imgs[0]||'', gallery:imgs,
+          stock:parseInt(p.stock)||0, image:getPrimaryProductImage(imgs), gallery:imgs,
           categories:cats, rating:parseFloat(p.rating)||5,
           sort_order:Number(p.id)||i, active:true,
           timer_end:p.timerEnd||null
@@ -3696,7 +3702,7 @@ async function migrateImagesToStorage() {
 
       // تحديث Supabase إن كان لديه supabaseId
       if (p.supabaseId) {
-        await window.Supabase.Products.update(p.supabaseId, { image: newImgs[0]||'', gallery: newImgs });
+        await window.Supabase.Products.update(p.supabaseId, { image: getPrimaryProductImage(newImgs), gallery: newImgs });
       }
       ok++;
     } catch(e) {

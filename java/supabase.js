@@ -941,7 +941,10 @@ const SupaCustomers = {
           price: parseFloat(p.price) || 0,
           old_price: parseFloat(p.oldPrice) || 0,
           stock: parseInt(p.stock) || 0,
-          image: imgs[0] || "",
+          image:
+            imgs.find(function (src) {
+              return !(/\.(mp4|webm|ogg|ogv|mov|m4v)(\?|#|$)/i.test(String(src || "")) || /\/video\/upload\//i.test(String(src || "")));
+            }) || "",
           gallery: imgs,
           categories: cats,
           rating: parseFloat(p.rating) || 5,
