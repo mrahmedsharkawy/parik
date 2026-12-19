@@ -2010,6 +2010,40 @@ async function sendDiscountProductPush(product){
   return resp.json().catch(() => null);
 }
 
+async function sendNewProductPush(product){
+  const ANON_PUSH = 'sb_publishable_VPSO9nbXg5eVNMj03KpgdA_VSOuMDHw';
+  const productId = product && (product.supabaseId || product.id);
+  if(!productId) throw new Error('Missing saved product id');
+  const nameAr = String(product && product.name && (product.name.ar || product.name.en) || '\u0645\u0646\u062a\u062c \u062c\u062f\u064a\u062f').trim();
+  const nameEn = String(product && product.name && (product.name.en || product.name.ar) || 'New product').trim();
+  const imgs = Array.isArray(product.img) ? product.img : (product.img ? [product.img] : []);
+  const url = `/product?id=${encodeURIComponent(productId)}`;
+  const pushPayload = {
+    broadcast: true,
+    type: 'new_product',
+    icon: '\u2728',
+    product_id: String(productId),
+    title: '\u2728 \u0645\u0646\u062a\u062c \u062c\u062f\u064a\u062f \u0641\u064a \u0628\u0631\u064a\u0642',
+    title_ar: '\u2728 \u0645\u0646\u062a\u062c \u062c\u062f\u064a\u062f \u0641\u064a \u0628\u0631\u064a\u0642',
+    title_en: '\u2728 New at Bariq',
+    body: `${nameAr} \u0645\u062a\u0648\u0641\u0631 \u0627\u0644\u0622\u0646. \u0627\u0643\u062a\u0634\u0641\u0647 \u0642\u0628\u0644 \u0646\u0641\u0627\u062f \u0627\u0644\u0643\u0645\u064a\u0629.`,
+    body_ar: `${nameAr} \u0645\u062a\u0648\u0641\u0631 \u0627\u0644\u0622\u0646. \u0627\u0643\u062a\u0634\u0641\u0647 \u0642\u0628\u0644 \u0646\u0641\u0627\u062f \u0627\u0644\u0643\u0645\u064a\u0629.`,
+    body_en: `${nameEn} is now available. Discover it before it sells out.`,
+    url: url,
+    image: getPrimaryProductImage(imgs.filter(s => s && !String(s).startsWith('data:'))) || undefined,
+    data: { audience: 'app', app_url: url, product_id: String(productId) }
+  };
+  const adminToken = await getValidAdminToken();
+  if(!adminToken) throw new Error('Admin session expired');
+  const resp = await fetch('https://knleehjjejfeobcmpwnw.supabase.co/functions/v1/send-native-push', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'apikey': ANON_PUSH, 'Authorization': 'Bearer ' + adminToken },
+    body: JSON.stringify(pushPayload)
+  });
+  if(!resp.ok) throw new Error(await resp.text());
+  return resp.json().catch(() => ({}));
+}
+
 /* ================= حفظ / تعديل منتج ================= */
 async function saveProduct(){
   // ── منع الحفظ إذا في ملفات لسه بترفع ──
@@ -2140,7 +2174,11 @@ async function saveProduct(){
               toast('✅ تم حفظ المنتج في Supabase');
             }
             clearStorefrontProductCaches();
-            if (shouldSendDiscountPush) sendDiscountProductPush(savedProduct).then(function(result){ toast(result && result.sent ? '📲 تم إرسال إشعار الخصم للعملاء' : '⚠️ لا يوجد مشتركون للإشعارات'); }).catch(function(e){ console.warn('Discount push failed:', e); toast('⚠️ فشل إرسال إشعار الخصم'); });
+            sendNewProductPush(savedProduct).then(function(result){
+              const nativeSent = Number(result && result.native && result.native.sent || 0);
+              const webSent = Number(result && result.web && result.web.sent || 0);
+              toast(nativeSent + webSent > 0 ? '📲 تم إرسال إشعار المنتج الجديد للموقع والتطبيق' : '⚠️ تم حفظ المنتج ولا يوجد مشتركون نشطون');
+            }).catch(function(e){ console.warn('New product push failed:', e); toast('⚠️ تم حفظ المنتج لكن فشل إرسال الإشعار'); });
           })
           .catch(function(e){ toast('⚠️ خطأ Supabase: ' + e.message); });
       }
@@ -2247,13 +2285,12 @@ function filterByCat(slug){
 function clearStorefrontProductCaches(){
   try {
     localStorage.setItem('x2_products_updated', String(Date.now()));
-    sessionStorage.removeItem('x2_prods_ss_v2');
-    sessionStorage.removeItem('x2_prods_ss_v3');
-    sessionStorage.removeItem('x2_prods_ss_v4');
-    localStorage.removeItem('x2_products_cache_v1');
-    localStorage.removeItem('x2_products_cache_v2');
-    localStorage.removeItem('x2_products_cache_v3');
-    localStorage.removeItem('admin_products');
+    [sessionStorage, localStorage].forEach(function(store){
+      const keys = [];
+      for(let i = 0; i < store.length; i++) keys.push(store.key(i));
+      keys.filter(function(key){ return key && (key.indexOf('x2_prods_ss') === 0 || key.indexOf('x2_products_cache') === 0 || key === 'admin_products'); })
+        .forEach(function(key){ store.removeItem(key); });
+    });
   } catch(e) {}
 }
 

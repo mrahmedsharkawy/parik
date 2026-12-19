@@ -1,5 +1,5 @@
 /* Service Worker - Bariq PWA */
-const CACHE = 'bariq-v414-api-network-bypass';
+const CACHE = 'bariq-v415-product-cache-reset';
 let _badgeCount = 0;
 const STATIC_URLS = [
   '/',
