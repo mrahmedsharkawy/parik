@@ -988,6 +988,8 @@ class _ProductView extends StatelessWidget {
             ),
             if (onVideo != null)
               _FloatingVideoThumb(
+                key: ValueKey(product.videoUrls.first),
+                poster: images.isEmpty ? product.imageUrl : images.first,
                 centerY: MediaQuery.paddingOf(context).top +
                     StorefrontTopBar.height +
                     galleryPadding.top +
@@ -1150,12 +1152,15 @@ class _ProductThumbStrip extends StatelessWidget {
 
 class _FloatingVideoThumb extends StatefulWidget {
   const _FloatingVideoThumb({
+    super.key,
+    required this.poster,
     required this.url,
     required this.onTap,
     required this.centerY,
   });
 
   final double centerY;
+  final String poster;
 
   final String url;
   final VoidCallback onTap;
@@ -1166,6 +1171,15 @@ class _FloatingVideoThumb extends StatefulWidget {
 
 class _FloatingVideoThumbState extends State<_FloatingVideoThumb> {
   VideoPlayerController? _controller;
+  bool _showVideo = false;
+
+  void _checkPlayback() {
+    final value = _controller!.value;
+    final show = !value.hasError && (_showVideo ||
+        (value.isPlaying && !value.isBuffering &&
+            value.position >= const Duration(milliseconds: 150)));
+    if (mounted && show != _showVideo) setState(() => _showVideo = show);
+  }
   Offset? _offset;
 
   @override
@@ -1173,18 +1187,20 @@ class _FloatingVideoThumbState extends State<_FloatingVideoThumb> {
     super.initState();
     final controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
     _controller = controller;
-    controller.initialize().then((_) {
+    controller.addListener(_checkPlayback);
+    controller.initialize().then((_) async {
       if (!mounted) return;
-      controller
-        ..setLooping(true)
-        ..setVolume(0)
-        ..play();
       setState(() {});
+      await controller.setLooping(true);
+      if (!mounted) return;
+      await controller.setVolume(0);
+      if (mounted) await controller.play();
     }).catchError((_) {});
   }
 
   @override
   void dispose() {
+    _controller?.removeListener(_checkPlayback);
     _controller?.dispose();
     super.dispose();
   }
@@ -1228,7 +1244,7 @@ class _FloatingVideoThumbState extends State<_FloatingVideoThumb> {
                     height: height,
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      color: Colors.black,
+                      color: const Color(0xFFF4F5F7),
                       borderRadius: BorderRadius.circular(12),
                       boxShadow: const [
                         BoxShadow(
@@ -1249,7 +1265,11 @@ class _FloatingVideoThumbState extends State<_FloatingVideoThumb> {
                               child: VideoPlayer(controller),
                             ),
                           ),
-                        if (!ready) const ColoredBox(color: Colors.black),
+                        if (!_showVideo)
+                          ColoredBox(
+                            color: const Color(0xFFF4F5F7),
+                            child: BariqNetworkImage(imageUrl: widget.poster),
+                          ),
                         const Center(
                           child: DecoratedBox(
                             decoration: BoxDecoration(
