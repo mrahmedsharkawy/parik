@@ -231,7 +231,7 @@ class SupabaseCatalogService {
 
     dynamic rows;
     try {
-      rows = await sorted
+      rows = await sorted.order('id')
           .range(offset, offset + pageSize - 1)
           .timeout(_networkTimeout);
     } catch (_) {
@@ -251,6 +251,22 @@ class SupabaseCatalogService {
     _productPageCache[cacheKey] = products;
     _productPageCachedAt[cacheKey] = DateTime.now();
     return products;
+  }
+
+  Future<int> fetchOfferTotal() async {
+    const batch = 500;
+    var total = 0;
+    for (var start = 0; ; start += batch) {
+      final rows = await _client.from('products')
+          .select('id,price,old_price')
+          .eq('active', true)
+          .gt('old_price', 0)
+          .order('id')
+          .range(start, start + batch - 1)
+          .timeout(_networkTimeout);
+      total += rows.where((row) => Product.fromSupabase(row).discountPercent > 0).length;
+      if (rows.length < batch) return total;
+    }
   }
 
   Future<int> fetchProductsCount({

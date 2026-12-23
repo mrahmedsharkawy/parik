@@ -99,15 +99,6 @@ class _AccountScreenState extends State<AccountScreen> {
   int _invoiceOffset = 0;
   bool _invoicesLoading = false;
   bool _invoicesHasMore = true;
-  int _reportedNotificationCount = -1;
-
-  void _reportNotificationCount(int count, AppState appState) {
-    if (_reportedNotificationCount == count) return;
-    _reportedNotificationCount = count;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) appState.setNotificationCount(count);
-    });
-  }
 
   @override
   void initState() {
@@ -130,6 +121,7 @@ class _AccountScreenState extends State<AccountScreen> {
       return;
     }
     _section = widget.initialSection;
+    _future = _loadAndRemember();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_section == AccountSection.offers) _loadMoreOffers();
@@ -177,28 +169,8 @@ class _AccountScreenState extends State<AccountScreen> {
     }
 
     if (requestedSection == AccountSection.notifications) {
-      final values = await Future.wait<dynamic>([
-        _account.fetchOrders(limit: AccountService.pageSize),
-        _account.fetchProfile(),
-        _account.fetchOccasions(),
-      ]);
-      final orders = values[0] as List<Map<String, dynamic>>;
-      final profile = values[1] as CustomerProfile;
-      final occasions = values[2] as List<CustomerOccasion>;
-      final notificationValues = await Future.wait<dynamic>([
-        _account.fetchNotifications(
-            orders: orders, occasions: occasions, profile: profile),
-        _account.fetchUnreadNotificationCount(
-            orders: orders, occasions: occasions, profile: profile),
-      ]);
-      return _cachedData.copyWith(
-        orders: orders,
-        profile: profile,
-        occasions: occasions,
-        notifications:
-            notificationValues[0] as List<AccountNotification>,
-        notificationCount: notificationValues[1] as int,
-      );
+      await AppStateScope.read(context).refreshInbox();
+      return _cachedData;
     }
 
     if (requestedSection == AccountSection.reviews) {
@@ -244,6 +216,10 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 
   Future<void> _refresh() async {
+    if (_section == AccountSection.notifications) {
+      await AppStateScope.read(context).refreshInbox(force: true);
+      return;
+    }
     await AppStateScope.of(context).refreshRuntimeSettings();
     _offers..clear();
     _offersOffset = 0;
@@ -465,32 +441,8 @@ class _AccountScreenState extends State<AccountScreen> {
                   builder: (context, snapshot) {
                     final data = snapshot.data ?? _cachedData;
                     final favorites = appState.favoriteProducts;
-                    final runtime = appState.runtimeSettings;
-                    final visibleNotifications = runtime
-                            .notificationInboxEnabled
-                        ? data.notifications.where((item) {
-                            final orderType = item.type == 'order_status' ||
-                                item.type == 'order_update' ||
-                                item.type == 'cashback';
-                            final offerType = item.type == 'offer' ||
-                                item.type == 'discount' ||
-                                item.type == 'product';
-                            if (orderType && !runtime.orderNotificationsEnabled)
-                              return false;
-                            if (offerType && !runtime.offerNotificationsEnabled)
-                              return false;
-                            return true;
-                          }).toList(growable: false)
-                        : const <AccountNotification>[];
-                    final notificationCount = !runtime.notificationInboxEnabled
-                        ? 0
-                        : runtime.orderNotificationsEnabled &&
-                                runtime.offerNotificationsEnabled
-                            ? data.notificationCount
-                            : visibleNotifications
-                                .where((item) => !item.read)
-                                .length;
-                    _reportNotificationCount(notificationCount, appState);
+                    final visibleNotifications = appState.inbox;
+                    final notificationCount = appState.notificationCount;
                     return RefreshIndicator(
                       color: AppTheme.gold,
                       onRefresh: _refresh,
@@ -1813,8 +1765,10 @@ class _NotificationTile extends StatelessWidget {
 
   Future<void> _open(BuildContext context) async {
     if (!notification.read) {
-      unawaited(AccountService()
-          .markNotificationsRead(<AccountNotification>[notification]));
+      final state = AppStateScope.read(context);
+      unawaited(AccountService().markNotificationsRead([notification])
+          .then((_) => state.refreshInbox(force: true))
+          .catchError((Object _) {}));
     }
     final uri = Uri.tryParse(notification.url.trim());
     final type = notification.type.trim().toLowerCase();

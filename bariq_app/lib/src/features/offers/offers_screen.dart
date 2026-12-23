@@ -26,6 +26,8 @@ class _OffersScreenState extends State<OffersScreen> {
   late Future<List<Product>> _future;
   String _sort = 'discount';
   final List<Product> _deals = [];
+  int? _total;
+  int _offset = 0;
   bool _loadingMore = false;
   bool _hasMore = true;
 
@@ -36,11 +38,13 @@ class _OffersScreenState extends State<OffersScreen> {
   }
 
   Future<List<Product>> _loadFirstPage() async {
+    unawaited(_refreshTotal());
     final rows = await _service.fetchProductsPage(
       limit: SupabaseCatalogService.pageSize,
       discountedOnly: true,
-      sort: _supabaseSort,
+      sort: 'sort_order',
     );
+    _offset = rows.length;
     _deals
       ..clear()
       ..addAll(rows.where((product) => product.discountPercent > 0));
@@ -48,19 +52,29 @@ class _OffersScreenState extends State<OffersScreen> {
     return _deals;
   }
 
+  Future<void> _refreshTotal() async {
+    try {
+      final total = await _service.fetchOfferTotal();
+      if (mounted) setState(() => _total = total);
+    } catch (_) {
+      // Offline pages only give an exact count once the last page is loaded.
+    }
+  }
+
   Future<void> _loadMore() async {
     if (_loadingMore || !_hasMore) return;
     setState(() => _loadingMore = true);
     try {
       final rows = await _service.fetchProductsPage(
-        offset: _deals.length,
+        offset: _offset,
         limit: SupabaseCatalogService.pageSize,
         discountedOnly: true,
-        sort: _supabaseSort,
+        sort: 'sort_order',
       );
       if (!mounted) return;
       final ids = _deals.map((item) => item.id).toSet();
       setState(() {
+        _offset += rows.length;
         _deals.addAll(rows.where((product) => product.discountPercent > 0 && ids.add(product.id)));
         _hasMore = rows.length == SupabaseCatalogService.pageSize;
         _loadingMore = false;
@@ -107,7 +121,7 @@ class _OffersScreenState extends State<OffersScreen> {
               child: CustomScrollView(
                 slivers: [
                 StorefrontTopBarSliver(showBack: widget.showBack, placeholder: AppStrings.tr('إبحث في العروض...', 'Search offers...'), onSearch: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SearchScreen()))),
-                SliverToBoxAdapter(child: SizedBox(width: double.infinity, child: _FlashHero(maxDiscount: maxDiscount, count: deals.length, active: widget.active))),
+                SliverToBoxAdapter(child: SizedBox(width: double.infinity, child: _FlashHero(maxDiscount: maxDiscount, count: _hasMore ? _total : deals.length, active: widget.active))),
                 SliverToBoxAdapter(
                   child: SizedBox(
                     height: 58,
@@ -162,12 +176,6 @@ class _OffersScreenState extends State<OffersScreen> {
 
   void _setSort(String value) => setState(() => _sort = value);
 
-  String get _supabaseSort {
-    if (_sort == 'price_asc') return 'price_asc';
-    if (_sort == 'price_desc') return 'price_desc';
-    return 'sort_order';
-  }
-
   void _sortDeals(List<Product> deals) {
     if (_sort == 'discount') deals.sort((a, b) => b.discountPercent.compareTo(a.discountPercent));
     if (_sort == 'price_asc') deals.sort((a, b) => a.price.compareTo(b.price));
@@ -180,7 +188,7 @@ class _FlashHero extends StatefulWidget {
   const _FlashHero({required this.maxDiscount, required this.count, required this.active});
 
   final int maxDiscount;
-  final int count;
+  final int? count;
   final bool active;
 
   @override
@@ -328,7 +336,7 @@ class _FlashHeroState extends State<_FlashHero> {
             ],
           ),
           const SizedBox(height: 13),
-          Text.rich(
+          if (widget.count != null) Text.rich(
             TextSpan(
               children: [
                 TextSpan(text: '${widget.count} ', style: const TextStyle(color: AppTheme.gold, fontSize: 14, fontWeight: FontWeight.w900)),

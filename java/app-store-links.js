@@ -81,21 +81,28 @@
     banner.setAttribute('aria-label', en ? 'Open Bariq app' : 'فتح تطبيق بريق');
     banner.innerHTML =
       '<button class="bariq-app-banner-close" type="button" aria-label="' + (en ? 'Close' : 'إغلاق') + '">&times;</button>' +
-      '<div class="bariq-app-banner-icon"><img src="/assets/logo.png" alt="" width="48" height="48"></div>' +
+      '<div class="bariq-app-banner-icon"><img src="/assets/bariq-share.png" alt="" width="48" height="48"></div>' +
       '<div class="bariq-app-banner-copy"><strong>' + (en ? 'Bariq Gifts app' : 'تطبيق بريق للهدايا') + '</strong>' +
-      '<span>' + (en ? 'Open the app for a faster shopping experience.' : 'افتح التطبيق لتجربة تسوق أسرع وأسهل.') + '</span></div>' +
+      '<span>' + (en ? 'Save favorites and track your orders.' : 'احفظ هداياك المفضلة وتابع طلباتك.') + '</span></div>' +
       '<div class="bariq-app-banner-actions">' +
       '<button class="bariq-app-banner-open" type="button">' + (en ? 'Open app' : 'فتح التطبيق') + '</button>' +
-      '<a class="bariq-app-banner-store" href="' + storeUrl + '">' + (en ? 'Download' : 'تحميل') + '</a></div>';
+      '<a class="bariq-app-banner-store" href="' + storeUrl + '">' + (en ? 'Download' : 'تحميل التطبيق') + '</a></div>';
 
     var style = document.createElement('style');
     style.id = 'bariq-app-banner-style';
-    style.textContent =
-      '#bariq-app-banner{position:fixed;left:10px;right:10px;bottom:calc(82px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:12px 14px;background:#fff;border:1px solid rgba(21,37,70,.18);border-radius:18px;box-shadow:0 12px 34px rgba(7,26,53,.24);font-family:inherit;color:#152546}' +
-      '.bariq-app-banner-icon img{display:block;border-radius:12px;object-fit:cover}.bariq-app-banner-copy{display:flex;flex-direction:column;min-width:0;line-height:1.35}.bariq-app-banner-copy strong{font-size:15px}.bariq-app-banner-copy span{font-size:12px;color:#667085;margin-top:2px}' +
-      '.bariq-app-banner-actions{display:flex;gap:6px;align-items:center}.bariq-app-banner-open,.bariq-app-banner-store{border-radius:999px;padding:9px 12px;font:700 13px/1 inherit;white-space:nowrap;text-decoration:none;cursor:pointer}.bariq-app-banner-open{border:0;background:#152546;color:#fff}.bariq-app-banner-store{border:1px solid #c69b2d;color:#8a6917;background:#fff}' +
-      '.bariq-app-banner-close{position:absolute;top:-8px;inset-inline-end:-5px;width:26px;height:26px;border:0;border-radius:50%;background:#152546;color:#fff;font:700 20px/24px Arial;cursor:pointer}@media(max-width:480px){#bariq-app-banner{grid-template-columns:auto 1fr;padding:11px}.bariq-app-banner-actions{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr}.bariq-app-banner-open,.bariq-app-banner-store{text-align:center}.bariq-app-banner-copy span{font-size:11px}}';
-
+    style.textContent = `
+      #bariq-app-banner{position:fixed;inset-inline:12px;margin:auto;max-width:530px;bottom:calc(82px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:grid;grid-template-columns:48px minmax(0,1fr) 32px;align-items:center;gap:12px;padding:14px;background:linear-gradient(125deg,#20385c,#0b192f);border:1px solid #caa75e;border-radius:20px;box-shadow:0 10px 28px #071a3540;font-family:inherit;color:white}
+      #bariq-app-banner *{box-sizing:border-box}
+      .bariq-app-banner-icon img{display:block;width:48px;height:48px;border-radius:13px;box-shadow:0 0 0 1px #ffffff38}
+      .bariq-app-banner-copy{display:grid;gap:3px;line-height:1.5;text-align:start}
+      .bariq-app-banner-copy strong{font-size:15px;color:#fff}
+      .bariq-app-banner-copy span{font-size:12px;color:#dce6f4}
+      .bariq-app-banner-actions{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:9px}
+      .bariq-app-banner-actions>*{display:grid;place-items:center;border-radius:12px;min-height:42px;padding:6px;font:inherit;font-weight:700;font-size:13px;text-decoration:none;cursor:pointer}
+      .bariq-app-banner-open{border:1px solid #ffffff66;background:#ffffff0d;color:white}
+      a.bariq-app-banner-store{background:#f2ce80;color:#10213b;border:1px solid #ffe3aa}
+      .bariq-app-banner-close{grid-area:1/3;width:32px;height:32px;border:0;border-radius:50%;background:#ffffff17;color:white;font:20px/1 Arial;padding:0;cursor:pointer}
+    `;
     if (!document.getElementById(style.id)) document.head.appendChild(style);
     document.body.appendChild(banner);
     banner.querySelector('.bariq-app-banner-open').addEventListener('click', function () { openApp(platform); });

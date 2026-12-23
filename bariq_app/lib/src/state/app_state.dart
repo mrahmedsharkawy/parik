@@ -9,6 +9,7 @@ import '../models/cart_item.dart';
 import '../models/app_runtime_settings.dart';
 import '../models/product.dart';
 import '../services/local_store.dart';
+import '../services/account_service.dart';
 import '../services/app_settings_service.dart';
 import '../services/app_badge_service.dart';
 import '../services/currency_service.dart';
@@ -147,6 +148,51 @@ class AppState extends ChangeNotifier {
   Future<void> refreshRuntimeSettings() async {
     _runtimeSettings = await _appSettingsService.fetch();
     notifyListeners();
+  }
+
+  String? _inboxOwner;
+  Future<void>? _loadingInbox;
+  List<AccountNotification> _inbox = const [];
+  List<AccountNotification> get inbox => _inbox;
+
+  Future<void> refreshInbox({bool force = false}) {
+    final service = AccountService();
+    final owner = service.user?.id;
+    if (_inboxOwner != owner) {
+      _inboxOwner = owner;
+      _loadingInbox = null;
+      _inbox = const [];
+      setNotificationCount(0);
+      notifyListeners();
+    }
+    if (owner == null) return Future.value();
+    if (!force && _loadingInbox != null) return _loadingInbox!;
+    late final Future<void> pending;
+    pending = service.fetchNotifications().then<void>((items) {
+      if (service.user?.id != owner || _loadingInbox != pending) return;
+      _inbox = items.where((n) {
+        if (!_runtimeSettings.notificationInboxEnabled) return false;
+        if (const {'offer','discount','product','new_product'}.contains(n.type)) {
+          return _runtimeSettings.offerNotificationsEnabled;
+        }
+        if (const {'order_status','order_update','cashback'}.contains(n.type)) {
+          return _runtimeSettings.orderNotificationsEnabled;
+        }
+        return true;
+      }).toList(growable: false);
+      final count = _inbox.where((n) => !n.read).length;
+      if (count == notificationCount) notifyListeners();
+      setNotificationCount(count);
+    }).whenComplete(() {
+      if (_loadingInbox == pending) _loadingInbox = null;
+    });
+    return _loadingInbox = pending;
+  }
+
+  void refreshInboxInBackground() {
+    unawaited(refreshInbox().catchError((Object _) {
+      // Keep the current inbox when offline.
+    }));
   }
 
   void setNotificationCount(int value) {

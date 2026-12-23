@@ -1,0 +1,9 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [{
+      "appID": "9Y63UT38M3.com.bariqgifts.app",
+      "paths": ["/product/*", "/product", "/product.html"]
+    }]
+  }
+}

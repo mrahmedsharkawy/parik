@@ -576,6 +576,10 @@ class _ProductView extends StatelessWidget {
     final money = state.money();
     final images = product.images;
     final sold = 3000 + (product.id.hashCode.abs() % 2400);
+    final galleryHeight = (MediaQuery.sizeOf(context).width * .93)
+        .clamp(340.0, 620.0)
+        .toDouble();
+    const galleryPadding = EdgeInsets.fromLTRB(10, 8, 10, 0);
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -630,13 +634,11 @@ class _ProductView extends StatelessWidget {
                   ),
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                      padding: galleryPadding,
                       child: Column(
                         children: [
                           SizedBox(
-                            height: (MediaQuery.sizeOf(context).width * .93)
-                                .clamp(340.0, 620.0)
-                                .toDouble(),
+                            height: galleryHeight,
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(16),
                               child: Stack(
@@ -986,6 +988,10 @@ class _ProductView extends StatelessWidget {
             ),
             if (onVideo != null)
               _FloatingVideoThumb(
+                centerY: MediaQuery.paddingOf(context).top +
+                    StorefrontTopBar.height +
+                    galleryPadding.top +
+                    galleryHeight / 2,
                 url: product.videoUrls.first,
                 onTap: onVideo!,
               ),
@@ -1143,7 +1149,13 @@ class _ProductThumbStrip extends StatelessWidget {
 }
 
 class _FloatingVideoThumb extends StatefulWidget {
-  const _FloatingVideoThumb({required this.url, required this.onTap});
+  const _FloatingVideoThumb({
+    required this.url,
+    required this.onTap,
+    required this.centerY,
+  });
+
+  final double centerY;
 
   final String url;
   final VoidCallback onTap;
@@ -1185,15 +1197,14 @@ class _FloatingVideoThumbState extends State<_FloatingVideoThumb> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width =
-              (constraints.maxWidth * .27).clamp(100.0, 132.0).toDouble();
-          final height = width * 1.32;
+              (constraints.maxWidth * .25).clamp(92.0, 122.0).toDouble();
+          final height = width * 1.5;
           final maxX =
               (constraints.maxWidth - width).clamp(0.0, double.infinity);
           final maxY =
               (constraints.maxHeight - height).clamp(0.0, double.infinity);
           final effectiveOffset = _offset ??
-              Offset(
-                  maxX - 12, (constraints.maxHeight * .18).clamp(72.0, 150.0));
+              Offset(maxX - 12, widget.centerY - height / 2);
           final left = effectiveOffset.dx.clamp(0.0, maxX);
           final top = effectiveOffset.dy.clamp(0.0, maxY);
 
@@ -1315,11 +1326,11 @@ class _ProductImageGrid extends StatelessWidget {
           crossAxisCount: 2,
           mainAxisSpacing: 6,
           crossAxisSpacing: 6,
-          childAspectRatio: 1.55,
+          childAspectRatio: 1.55 / 1.1,
         ),
         itemBuilder: (context, index) {
           return InkWell(
-            onTap: () => _openImage(context, visible[index]),
+            onTap: () => _openImage(context, index),
             borderRadius: BorderRadius.circular(8),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
@@ -1338,20 +1349,48 @@ class _ProductImageGrid extends StatelessWidget {
     );
   }
 
-  void _openImage(BuildContext context, String imageUrl) {
+  void _openImage(BuildContext context, int index) {
     showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: .86),
-      builder: (_) => Dialog.fullscreen(
+      builder: (_) => _ProductGalleryDialog(images: images, index: index),
+    );
+  }
+}
+
+class _ProductGalleryDialog extends StatefulWidget {
+  const _ProductGalleryDialog({required this.images, required this.index});
+
+  final List<String> images;
+  final int index;
+
+  @override
+  State<_ProductGalleryDialog> createState() => _ProductGalleryDialogState();
+}
+
+class _ProductGalleryDialogState extends State<_ProductGalleryDialog> {
+  late final _pages = PageController(initialPage: widget.index);
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog.fullscreen(
         backgroundColor: Colors.transparent,
         child: Stack(
           children: [
-            Center(
-              child: InteractiveViewer(
+            PageView.builder(
+              controller: _pages,
+              itemCount: widget.images.length,
+              itemBuilder: (_, i) => InteractiveViewer(
                 minScale: .9,
                 maxScale: 4,
                 child: BariqNetworkImage(
-                  imageUrl: imageUrl,
+                  imageUrl: widget.images[i],
                   fit: BoxFit.contain,
                   placeholderColor: Colors.transparent,
                   errorIconSize: 34,
@@ -1373,7 +1412,6 @@ class _ProductImageGrid extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 }

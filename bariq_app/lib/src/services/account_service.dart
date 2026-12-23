@@ -566,22 +566,29 @@ class AccountService {
     );
   }
 
-  Future<List<AccountNotification>> fetchNotifications({
-    required List<Map<String, dynamic>> orders,
-    required List<CustomerOccasion> occasions,
-    required CustomerProfile profile,
-  }) async {
-    final email = (profile.email.isNotEmpty ? profile.email : user?.email ?? '')
-        .trim()
-        .toLowerCase();
+  Future<List<AccountNotification>> fetchNotifications() async {
+    final owner = user;
+    final email = owner?.email?.trim().toLowerCase() ?? '';
     if (email.isEmpty) return const [];
-    final phone = normalizeUaePhone(profile.phone);
-    final state = await _fetchNotificationState(email);
+    final results = await Future.wait<dynamic>([
+      _fetchRemoteNotificationRows(),
+      _fetchNotificationState(email),
+      fetchProfile(),
+      fetchOrders(),
+      fetchOccasions(),
+      _cartNotification(email: email, deletedIds: {}, readIds: {}),
+    ]);
+    if (owner?.id != user?.id) return const [];
+    final remote = results[0] as List<Map<String, dynamic>>;
+    final state = results[1] as Map;
+    final phone = normalizeUaePhone((results[2] as CustomerProfile).phone);
+    final orders = results[3] as List<Map<String, dynamic>>;
+    final occasions = results[4] as List<CustomerOccasion>;
     final readIds = _stringSet(state['read_ids']);
     final deletedIds = _stringSet(state['deleted_ids']);
     final items = <AccountNotification>[];
 
-    for (final row in await _fetchRemoteNotificationRows(limit: pageSize)) {
+    for (final row in remote) {
       final notification =
           AccountNotification.fromRow(Map<String, dynamic>.from(row));
       if (notification.id.isEmpty || deletedIds.contains(notification.id))
@@ -589,7 +596,7 @@ class AccountService {
       if (!_notificationBelongsToCustomer(row,
           orders: orders, email: email, phone: phone)) continue;
       items.add(notification.copyWith(
-          read: notification.read || readIds.contains(notification.id)));
+          read: readIds.contains(notification.id) || (notification.read && row['user_id'] == owner?.id)));
     }
 
     for (final notification in _generatedCustomerNotifications(
@@ -599,9 +606,11 @@ class AccountService {
         readIds: readIds)) {
       items.add(notification);
     }
-    final cartNotification = await _cartNotification(
-        email: email, deletedIds: deletedIds, readIds: readIds);
-    if (cartNotification != null) items.add(cartNotification);
+    final cart = results[5] as AccountNotification?;
+    if (cart != null && !deletedIds.contains(cart.id) &&
+        !items.any((n) => n.type == 'abandoned_cart' && !n.createdAt.isBefore(cart.createdAt))) {
+      items.add(cart.copyWith(read: readIds.contains(cart.id)));
+    }
 
     final byId = <String, AccountNotification>{};
     for (final item in items) {
@@ -611,20 +620,7 @@ class AccountService {
     }
     final out = byId.values.toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    return out.take(pageSize).toList(growable: false);
-  }
-
-  Future<int> fetchUnreadNotificationCount({
-    required List<Map<String, dynamic>> orders,
-    required List<CustomerOccasion> occasions,
-    required CustomerProfile profile,
-  }) async {
-    final visibleNotifications = await fetchNotifications(
-      orders: orders,
-      occasions: occasions,
-      profile: profile,
-    );
-    return visibleNotifications.where((item) => !item.read).length;
+    return out;
   }
 
   Future<void> markNotificationsRead(
@@ -638,18 +634,6 @@ class AccountService {
     state['read_ids'] = readIds.toList(growable: false);
     state['updated_at'] = DateTime.now().toUtc().toIso8601String();
     await _pushUserSync(email, 'notifications_state', state);
-
-    for (final item in notifications
-        .where((item) => item.source == 'db' && item.id.isNotEmpty)) {
-      try {
-        await _client.from('notifications').update({
-          'is_read': true,
-          'read_at': DateTime.now().toUtc().toIso8601String()
-        }).eq('id', item.id);
-      } on PostgrestException {
-        // Shared/broadcast notification rows may be protected by RLS; user_sync still stores the customer's read state.
-      }
-    }
   }
 
   Future<void> clearNotifications(
@@ -965,30 +949,17 @@ class AccountService {
     );
   }
 
-  Future<List<Map<String, dynamic>>> _fetchRemoteNotificationRows(
-      {int limit = pageSize, int offset = 0}) async {
-    final pageSize = limit.clamp(1, AccountService.pageSize).toInt();
-    try {
-      final rows = await _client
-          .from('notifications')
-          .select(
-              'id,type,icon,title,msg,body,order_id,is_read,created_at,user_id,customer_email,customer_phone,url,status,order_status,amount,data')
+  Future<List<Map<String, dynamic>>> _fetchRemoteNotificationRows() async {
+    const batch = 500;
+    final all = <Map<String, dynamic>>[];
+    while (true) {
+      final rows = await _client.from('notifications')
+          .select('id,type,icon,title,msg,body,order_id,is_read,created_at,user_id,customer_email,customer_phone,url,status,order_status,amount,data')
           .order('created_at', ascending: false)
-          .range(offset, offset + pageSize - 1);
-      return List<Map<String, dynamic>>.from(
-          rows.map((row) => Map<String, dynamic>.from(row as Map)));
-    } on PostgrestException {
-      try {
-        final rows = await _client
-            .from('notifications')
-            .select('id,type,icon,title,msg,order_id,is_read,created_at')
-            .order('created_at', ascending: false)
-            .range(offset, offset + pageSize - 1);
-        return List<Map<String, dynamic>>.from(
-            rows.map((row) => Map<String, dynamic>.from(row as Map)));
-      } on PostgrestException {
-        return const [];
-      }
+          .order('id')
+          .range(all.length, all.length + batch - 1);
+      all.addAll(rows);
+      if (rows.length < batch) return all;
     }
   }
 

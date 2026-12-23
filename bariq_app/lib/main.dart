@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'src/config/app_config.dart';
+import 'src/features/product/product_screen.dart';
+import 'src/utils/product_link.dart';
 import 'src/features/shell/app_shell.dart';
 import 'src/services/affiliate_service.dart';
 import 'src/services/native_push_service.dart';
@@ -28,7 +31,13 @@ Future<void> main() async {
   runApp(AppStateScope(state: state, child: const BariqApp()));
 
   // Cart/wishlist/language/account sync must never block first paint.
-  unawaited(state.initialize());
+  unawaited(state.initialize().then((_) => state.refreshInboxInBackground()));
+  Supabase.instance.client.auth.onAuthStateChange.listen((change) {
+    if (change.event == AuthChangeEvent.signedIn ||
+        change.event == AuthChangeEvent.signedOut) {
+      state.refreshInboxInBackground();
+    }
+  });
   // Firebase startup can briefly compete with the first home render on slower
   // phones. Give the first frame priority; push remains ready moments later.
   unawaited(
@@ -38,21 +47,33 @@ Future<void> main() async {
     ),
   );
 
-  final launchUri = Uri.base;
+  _captureReferral(Uri.base);
+  // app_links replays the launch link, then forwards links while running.
+  AppLinks().uriLinkStream.listen((uri) {
+    final id = productIdFromLink(uri);
+    if (id == null) return;
+    _captureReferral(uri);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NativePushService.navigatorKey.currentState?.push(
+        MaterialPageRoute<void>(builder: (_) => ProductScreen(productId: id)),
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }, onError: (Object _) => debugPrint('Could not read incoming link'));
+}
+
+void _captureReferral(Uri launchUri) {
   final partnerCode = launchUri.queryParameters['ref']?.trim() ?? '';
   if (partnerCode.isNotEmpty) {
-    final segments = launchUri.pathSegments;
-    final productIndex = segments.indexWhere((segment) => segment == 'product');
-    final productId = productIndex >= 0 && productIndex + 1 < segments.length
-        ? segments[productIndex + 1]
-        : (launchUri.queryParameters['id'] ?? '');
+    final productId = productIdFromLink(launchUri) ??
+        launchUri.queryParameters['id'] ?? '';
     unawaited(
       AffiliateService().captureAttribution(
         code: partnerCode,
         productId: productId,
         source: 'app_link',
         landingPath: launchUri.path,
-      ),
+      ).catchError((Object _) => null),
     );
   }
 }

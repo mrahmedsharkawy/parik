@@ -12,7 +12,6 @@ import '../../models/category.dart';
 import '../../models/app_runtime_settings.dart';
 import '../../models/product.dart';
 import '../../models/site_settings.dart';
-import '../../services/account_service.dart';
 import '../../services/app_settings_service.dart';
 import '../../services/supabase_catalog_service.dart';
 import '../../state/app_state.dart';
@@ -811,17 +810,12 @@ class _SiteHeader extends StatefulWidget {
 
 class _SiteHeaderState extends State<_SiteHeader> {
   static final Map<String, Color> _topColorCache = <String, Color>{};
-  late Future<int> _notificationsFuture;
   Color _bannerTopColor = AppTheme.navy;
   Timer? _bannerColorTimer;
 
   @override
   void initState() {
     super.initState();
-    _notificationsFuture = Future<int>.delayed(
-      const Duration(seconds: 2),
-      _loadNotificationCount,
-    );
     _scheduleBannerTopColor();
   }
 
@@ -900,24 +894,6 @@ class _SiteHeaderState extends State<_SiteHeader> {
     stream.addListener(listener);
   }
 
-  Future<int> _loadNotificationCount() async {
-    try {
-      final account = AccountService();
-      final profile = await account.fetchProfile();
-      final orders = await account.fetchOrders();
-      final occasions = await account.fetchOccasions();
-      final notifications = await account.fetchNotifications(
-          orders: orders, occasions: occasions, profile: profile);
-      return notifications
-          .where((item) => !item.read)
-          .length
-          .clamp(0, 99)
-          .toInt();
-    } catch (_) {
-      return 0;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final appState = AppStateScope.of(context);
@@ -954,13 +930,10 @@ class _SiteHeaderState extends State<_SiteHeader> {
                       Expanded(
                         child: const _MainHeaderLogo(),
                       ),
-                      FutureBuilder<int>(
-                        future: _notificationsFuture,
-                        builder: (context, snapshot) => _HeaderIconButton(
-                          icon: Icons.notifications_none_rounded,
-                          count: snapshot.data ?? 0,
-                          onTap: widget.onNotifications,
-                        ),
+                      _HeaderIconButton(
+                        icon: Icons.notifications_none_rounded,
+                        count: appState.notificationCount,
+                        onTap: widget.onNotifications,
                       ),
                     ],
                   ),

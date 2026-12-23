@@ -1,3 +1,4 @@
+import '../state/app_state.dart';
 import 'dart:async';
 import 'dart:ui';
 
@@ -114,6 +115,7 @@ class NativePushService {
     unawaited(AppBadgeService.increment());
     final context = navigatorKey.currentContext;
     if (context == null) return;
+    AppStateScope.read(context).refreshInboxInBackground();
     final notification = message.notification;
     final title = notification?.title ?? 'Bariq';
     final body = notification?.body ?? '';
@@ -135,6 +137,7 @@ class NativePushService {
       Future<void>.delayed(const Duration(milliseconds: 250), () => _handleOpenedMessage(message));
       return;
     }
+    AppStateScope.read(context).refreshInboxInBackground();
     final data = message.data;
     final type = '${data['type'] ?? ''}'.trim().toLowerCase();
     final rawUrl = '${data['url'] ?? data['link'] ?? ''}'.trim();
