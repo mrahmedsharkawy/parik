@@ -1212,9 +1212,10 @@ class _FloatingVideoThumbState extends State<_FloatingVideoThumb> {
     return Positioned.fill(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final width =
+          final originalWidth =
               (constraints.maxWidth * .25).clamp(92.0, 122.0).toDouble();
-          final height = width * 1.5;
+          final width = originalWidth * .9;
+          final height = originalWidth * 1.5;
           final maxX =
               (constraints.maxWidth - width).clamp(0.0, double.infinity);
           final maxY =
@@ -1270,18 +1271,6 @@ class _FloatingVideoThumbState extends State<_FloatingVideoThumb> {
                             color: const Color(0xFFF4F5F7),
                             child: BariqNetworkImage(imageUrl: widget.poster),
                           ),
-                        const Center(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                                color: Color(0xCCFFFFFF),
-                                shape: BoxShape.circle),
-                            child: Padding(
-                              padding: EdgeInsets.all(7),
-                              child: Icon(Icons.play_arrow_rounded,
-                                  color: Colors.black, size: 25),
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),

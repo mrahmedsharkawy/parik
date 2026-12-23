@@ -23,6 +23,8 @@ workflows:
         script: |
           cd "$CM_BUILD_DIR/bariq_app"
           flutter pub get
+          node ../scripts/prepare_ios_onnx.cjs
+          flutter pub get
       - name: Install CocoaPods dependencies
         script: |
           cd "$CM_BUILD_DIR/bariq_app/ios"
@@ -36,8 +38,8 @@ workflows:
           cd "$CM_BUILD_DIR/bariq_app"
           flutter build ipa \
             --release \
-            --build-name=1.0.4 \
-            --build-number=9 \
+            --build-name=1.0.5 \
+            --build-number=10 \
             --export-options-plist=/Users/builder/export_options.plist
     artifacts:
       - $CM_BUILD_DIR/bariq_app/build/ios/ipa/*.ipa

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' hide TextDirection;
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/app_config.dart';
@@ -217,7 +218,10 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Future<void> _refresh() async {
     if (_section == AccountSection.notifications) {
-      await AppStateScope.read(context).refreshInbox(force: true);
+      final state = AppStateScope.read(context);
+      final next = state.refreshInbox(force: true).then((_) => _cachedData);
+      setState(() => _future = next);
+      await next.catchError((Object _) => _cachedData);
       return;
     }
     await AppStateScope.of(context).refreshRuntimeSettings();
@@ -475,21 +479,44 @@ class _AccountScreenState extends State<AccountScreen> {
                               onSelect: _select,
                             ),
                             const SizedBox(height: 14),
+                            if (_section == AccountSection.notifications &&
+                                snapshot.hasError) ...[
+                              ListTile(
+                                title: Text(snapshot.error is TimeoutException ||
+                                        (snapshot.error is PostgrestException &&
+                                            (snapshot.error as PostgrestException).code == '57014')
+                                    ? AppStrings.tr(
+                                        'استغرق تحميل الإشعارات وقتًا أطول من المتاح. اسحب لأسفل للمحاولة مجددًا.',
+                                        'Loading notifications timed out. Pull down to retry.',
+                                      )
+                                    : AppStrings.tr(
+                                  'لم يكتمل تحديث الإشعارات. اسحب لأسفل لإعادة المحاولة.',
+                                  'Notifications could not refresh. Pull down to retry.',
+                                )),
+                                trailing: IconButton(
+                                  icon: const Icon(Icons.refresh),
+                                  onPressed: _refresh,
+                                ),
+                              ),
+                            ],
                             if (snapshot.connectionState ==
                                     ConnectionState.waiting &&
-                                !_hasLoadedData)
+                                !_hasLoadedData &&
+                                !(_section == AccountSection.notifications &&
+                                    visibleNotifications.isNotEmpty))
                               const Padding(
                                   padding: EdgeInsets.all(28),
                                   child: Center(
                                       child: CircularProgressIndicator(
                                           color: AppTheme.gold)))
-                            else if (snapshot.hasError)
+                            else if (snapshot.hasError &&
+                                _section != AccountSection.notifications)
                               _EmptyPanel(
                                   title: AppStrings.tr(
                                       'تعذر تحميل بيانات الحساب',
                                       'Unable to load account data'),
                                   subtitle: '${snapshot.error}')
-                            else ...[
+                            else if (!snapshot.hasError || visibleNotifications.isNotEmpty) ...[
                               if (snapshot.connectionState ==
                                   ConnectionState.waiting)
                                 const Padding(
