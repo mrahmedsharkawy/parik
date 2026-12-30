@@ -2,7 +2,7 @@ name: bariq_app
 description: Bariq Gifts mobile shopping app built with Flutter.
 publish_to: 'none'
 
-version: 1.0.5+10
+version: 1.0.6+11
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -34,6 +34,7 @@ dependencies:
   video_player: ^2.9.2
   sign_in_with_apple: ^8.2.0
   crypto: ^3.0.8
+  in_app_review: ^2.0.12
 
 dev_dependencies:
   flutter_test:

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/category.dart';
+import '../utils/catalog_search.dart';
 import '../models/product.dart';
 import '../models/site_settings.dart';
 
@@ -454,40 +455,37 @@ class SupabaseCatalogService {
 
     final pageSize = _safeLimit(limit);
 
-    dynamic rows;
+    List<Product> index;
     try {
-      rows = await _client
-          .from('products')
-          .select(productColumns)
-          .eq('active', true)
-          .or(
-            'name_ar.ilike.%$q%,name_en.ilike.%$q%,'
-            'description_ar.ilike.%$q%,description_en.ilike.%$q%',
-          )
-          .order('sort_order', ascending: true)
-          .order('created_at', ascending: false)
-          .range(offset, offset + pageSize - 1)
-          .timeout(_networkTimeout);
-      unawaited(_rememberRows((rows as List)
-          .whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row))));
+      if (_searchIndex == null || DateTime.now().difference(_indexedAt) > _cacheLife) {
+        _indexedAt = DateTime.now();
+        _searchIndex = _loadSearchIndex();
+      }
+      index = await _searchIndex!;
     } catch (_) {
-      final needle = q.toLowerCase();
-      rows = (await _readRememberedProducts())
-          .where((row) {
-            return [
-              row['name_ar'],
-              row['name_en'],
-              row['description_ar'],
-              row['description_en'],
-            ].join(' ').toLowerCase().contains(needle);
-          })
-          .skip(offset)
-          .take(pageSize)
-          .toList(growable: false);
+      _searchIndex = null;
+      index = _parseProducts(await _readRememberedProducts());
+      if (index.isEmpty) rethrow;
     }
+    final ids = rankedProductIds(index, q).skip(offset).take(pageSize).toList();
+    final products = await fetchProductsByIds(ids);
+    final byId = {for (final p in products) if (p.active) p.id: p};
+    return [for (final id in ids) if (byId.containsKey(id)) byId[id]!];
+  }
 
-    return _parseProducts(rows);
+  Future<List<Product>>? _searchIndex;
+  DateTime _indexedAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  Future<List<Product>> _loadSearchIndex() async {
+    final result = <Product>[];
+    while (true) {
+      final rows = await _client.from('products')
+          .select('id,name_ar,name_en,description_ar,description_en,categories,active')
+          .eq('active', true).order('id')
+          .range(result.length, result.length + 249).timeout(_networkTimeout);
+      result.addAll(rows.map(Product.fromSupabase));
+      if (rows.length < 250) return result;
+    }
   }
 
   Future<List<Product>> searchProductsByImageFile(

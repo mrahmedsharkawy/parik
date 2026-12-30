@@ -210,7 +210,7 @@ class AppStrings {
         arabic;
   }
   static String get imageSearchUnavailable => tr(
-        'البحث بالصورة يحتاج Backend مخصص ولم يتم تفعيله في المشروع الحالي',
-        'Image search needs a dedicated backend that is not configured in the current project',
+        'تعذر قراءة الصورة. اختر صورة أخرى بصيغة JPG أو PNG.',
+        'Could not read the photo. Choose another JPG or PNG image.',
       );
 }

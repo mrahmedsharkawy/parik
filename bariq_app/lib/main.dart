@@ -10,6 +10,7 @@ import 'src/features/product/product_screen.dart';
 import 'src/utils/product_link.dart';
 import 'src/features/shell/app_shell.dart';
 import 'src/services/affiliate_service.dart';
+import 'src/services/app_review_prompt.dart';
 import 'src/services/native_push_service.dart';
 import 'src/state/app_state.dart';
 import 'src/theme/app_theme.dart';
@@ -29,6 +30,8 @@ Future<void> main() async {
 
   // Start the UI immediately after the only mandatory bootstrap step.
   runApp(AppStateScope(state: state, child: const BariqApp()));
+
+  unawaited(AppReviewPrompt.instance.recordLaunch());
 
   // Cart/wishlist/language/account sync must never block first paint.
   unawaited(state.initialize().then((_) => state.refreshInboxInBackground()));

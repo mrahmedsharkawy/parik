@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 import '../../config/app_config.dart';
 import '../../models/product.dart';
 import '../../services/account_service.dart';
+import '../../services/app_review_prompt.dart';
 import '../../services/review_service.dart';
 import '../../services/supabase_catalog_service.dart';
 import '../../services/whatsapp_order_service.dart';
@@ -140,14 +141,24 @@ class _ProductScreenState extends State<ProductScreen> {
           onAddToCart:
               AppStateScope.of(context).runtimeSettings.featureEnabled('cart')
                   ? () {
-                      AppStateScope.of(context)
-                          .addToCart(product, quantity: _quantity);
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      final state = AppStateScope.of(context);
+                      state.addToCart(product, quantity: _quantity);
+                      final confirmation =
+                          ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                             content: Text(AppStrings.tr(
                                 'تمت إضافة المنتج إلى السلة',
                                 'Product added to cart'))),
                       );
+                      unawaited(confirmation.closed.then((reason) async {
+                        if (reason != SnackBarClosedReason.timeout) return;
+                        await AppReviewPrompt.instance.afterCartAddition(
+                          () => context.mounted && state.inCart(product.id) &&
+                              WidgetsBinding.instance.lifecycleState ==
+                                  AppLifecycleState.resumed &&
+                              ModalRoute.of(context)?.isCurrent == true,
+                        );
+                      }));
                     }
                   : null,
           onOrder: () => _sendOrder(product),

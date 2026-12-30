@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
+import '../../utils/catalog_search.dart';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -94,6 +96,7 @@ class _SearchScreenState extends State<SearchScreen>
   }
 
   Future<void> _startSearch([String? value]) async {
+    _debounce?.cancel();
     final query = (value ?? _controller.text).trim();
     final generation = ++_requestGeneration;
 
@@ -250,10 +253,10 @@ class _SearchScreenState extends State<SearchScreen>
           ? const <Map<String, dynamic>>[]
           : await _account.fetchOrders(search: query, limit: _pageSize);
       if (!mounted || generation != _requestGeneration) return;
-      final normalized = query.trim().toLowerCase();
+      final normalized = searchText(query);
       bool matches(String ar, String en, String slug) {
         if (normalized.isEmpty) return true;
-        return '$ar $en $slug'.toLowerCase().contains(normalized);
+        return normalized.split(' ').every(searchText('$ar $en $slug').contains);
       }
       setState(() {
         _visibleCategories = _allCategories
@@ -273,18 +276,24 @@ class _SearchScreenState extends State<SearchScreen>
   }
 
   Future<void> _startImageSearch() async {
+    if (!mounted) return;
+    _debounce?.cancel();
+    var generation = _requestGeneration;
     try {
       final file = await _picker.pickImage(
         source: ImageSource.gallery,
         imageQuality: 72,
         maxWidth: 720,
       );
+      if (!mounted || generation != _requestGeneration) return;
       if (file == null) {
         if (_items.isEmpty) unawaited(_loadBrowseProducts());
         return;
       }
 
-      final generation = ++_requestGeneration;
+      _debounce?.cancel();
+      _controller.clear();
+      generation = ++_requestGeneration;
       setState(() {
         _imageMode = true;
         _query = 'image';
@@ -298,8 +307,8 @@ class _SearchScreenState extends State<SearchScreen>
       });
 
       final pickedBytes = await file.readAsBytes();
-      final target = _imageSignature(pickedBytes);
-      if (target == null) throw Exception(AppStrings.imageSearchUnavailable);
+      final target = await _decodeSignature(pickedBytes);
+      if (target == null) throw const FormatException();
 
       final candidates = <Product>[];
       final candidateIds = <String>{};
@@ -308,7 +317,7 @@ class _SearchScreenState extends State<SearchScreen>
       final directProducts = await _service.searchProductsByImageFile(
         _rawImageFileStem(file.name),
         limit: _pageSize,
-      );
+      ).timeout(const Duration(seconds: 4)).catchError((_) => <Product>[]);
       candidates.addAll(
         directProducts.where((product) => candidateIds.add(product.id)),
       );
@@ -398,14 +407,42 @@ class _SearchScreenState extends State<SearchScreen>
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration) return;
+      final message = error is FormatException
+          ? AppStrings.imageSearchUnavailable
+          : AppStrings.tr('تعذر تحميل صور المنتجات. تحقق من الاتصال وأعد المحاولة.', 'Could not load product photos. Check your connection and retry.');
       setState(() {
         _loading = false;
+        _imageMode = true;
         _error = error;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppStrings.tr('تعذر البحث بالصورة: $error', 'Unable to search by image: $error'))),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<_ImageSignature?> _decodeSignature(Uint8List bytes) async {
+    try {
+      final signature = _imageSignature(bytes);
+      if (signature != null) return signature;
+    } catch (_) {
+      // Try the platform decoder for formats such as HEIC.
+    }
+    try {
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 128, allowUpscaling: false);
+      try {
+        final frame = await codec.getNextFrame();
+        try {
+          final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+          if (png == null) return null;
+          return _imageSignature(Uint8List.sublistView(png));
+        } finally {
+          frame.image.dispose();
+        }
+      } finally {
+        codec.dispose();
+      }
+    } catch (_) {
+      return null;
     }
   }
 
@@ -483,7 +520,7 @@ class _SearchScreenState extends State<SearchScreen>
     if (_error != null && _items.isEmpty) {
       return Center(
         child: TextButton.icon(
-          onPressed: () => _startSearch(),
+          onPressed: _imageMode ? _startImageSearch : () => _startSearch(),
           icon: const Icon(Icons.refresh_rounded),
           label: Text(AppStrings.retry),
         ),
@@ -854,7 +891,7 @@ class _SearchScreenState extends State<SearchScreen>
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception('Image HTTP ${response.statusCode}');
       }
-      final signature = _imageSignature(response.bodyBytes);
+      final signature = await _decodeSignature(response.bodyBytes);
       if (signature != null) return signature;
       throw Exception('Unsupported optimized image');
     } catch (_) {
@@ -866,7 +903,7 @@ class _SearchScreenState extends State<SearchScreen>
         if (response.statusCode < 200 || response.statusCode >= 300) {
           return null;
         }
-        return _imageSignature(response.bodyBytes);
+        return await _decodeSignature(response.bodyBytes);
       } catch (_) {
         return null;
       }
